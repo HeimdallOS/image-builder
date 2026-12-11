@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# Builds an ISO and an installer for a recipe with one extension through
+# the service, with the real imager of a published HeimdallOS version, and
+# boots the ISO in QEMU. Runs on the self-hosted runners, which have Docker
+# and KVM. hack/e2e.sh describes the checks.
+name: e2e
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: HeimdallOS version whose imager builds the images
+        default: v1.15.0-dev.8
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VERSION: ${{ inputs.version || 'v1.15.0-dev.8' }}
+  REGISTRY: 127.0.0.1:5015
+jobs:
+  e2e:
+    runs-on: [self-hosted, heimdall, kvm]
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # Keyless signing with the OIDC identity of this workflow.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: install crane and cosign
+        run: |
+          hack/install-ci-tools.sh "${RUNNER_TEMP}/bin"
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
+      - name: install QEMU and jq if the runner lacks them
+        run: |
+          missing=()
+          command -v qemu-system-x86_64 >/dev/null || missing+=(qemu-system-x86)
+          command -v jq >/dev/null || missing+=(jq)
+          if (( ${#missing[@]} )); then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${missing[@]}"
+          fi
+          sudo chmod 666 /dev/kvm
+      - name: build image-builder
+        run: CGO_ENABLED=0 go build -trimpath -o image-builder ./cmd/image-builder
+      - name: start a registry for installer images
+        run: |
+          docker rm -f image-builder-e2e-registry 2>/dev/null || true
+          docker run -d --name image-builder-e2e-registry -p "${REGISTRY}:5000" registry:2.8.3
+      - name: run the end-to-end test
+        env:
+          # Pull requests from forks get no OIDC token, so they test
+          # without signing.
+          SIGNING: ${{ github.event.pull_request.head.repo.fork && 'none' || 'keyless' }}
+        run: hack/e2e.sh "${RUNNER_TEMP}/e2e"
+      - name: keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: |
+            ${{ runner.temp }}/e2e/*.log
+          if-no-files-found: ignore
+      - name: clean up
+        if: always()
+        run: |
+          docker rm -f image-builder-e2e-registry 2>/dev/null || true
+          docker ps -q --filter name=image-builder- | xargs -r docker rm -f
+          rm -rf "${RUNNER_TEMP}/e2e" image-builder

@@ -152,10 +152,12 @@ func (s *Service) build(ctx context.Context, req Request, r *recipe.Recipe) erro
 	}
 	defer os.RemoveAll(outDir)
 
+	supported := req.supported(*plan)
+
 	b := Build{
 		ID:              newBuildID(),
 		Imager:          imager.Image,
-		Args:            append(append(req.imagerArgs(), plan.ImagerArgs()...), "--output=/out"),
+		Args:            append(append(req.imagerArgs(), supported.ImagerArgs()...), "--output=/out"),
 		SourceDateEpoch: imager.SourceDateEpoch,
 		SecureBoot:      req.SecureBoot(),
 	}

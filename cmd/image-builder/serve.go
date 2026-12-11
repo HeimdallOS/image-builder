@@ -166,6 +166,10 @@ func (f *serveFlags) wire(ctx context.Context, logger *zap.Logger) (*wiring, err
 		return nil, err
 	}
 
+	if err := os.MkdirAll(f.workDir, 0o700); err != nil {
+		return nil, fmt.Errorf("creating the work directory %s: %w", f.workDir, err)
+	}
+
 	receiver := upload.NewReceiver()
 
 	runner, secureBoot, err := f.newRunner(receiver)

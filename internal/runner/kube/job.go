@@ -54,10 +54,13 @@ func (r *Runner) job(b service.Build, token string) *batchv1.Job {
 				Spec: corev1.PodSpec{
 					RestartPolicy:                corev1.RestartPolicyNever,
 					AutomountServiceAccountToken: &noToken,
-					EnableServiceLinks:           &noToken,
-					InitContainers:               []corev1.Container{r.imagerContainer(b)},
-					Containers:                   []corev1.Container{r.uploadContainer(b, token)},
-					Volumes:                      r.volumes(b),
+					SecurityContext: &corev1.PodSecurityContext{
+						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+					},
+					EnableServiceLinks: &noToken,
+					InitContainers:     []corev1.Container{r.imagerContainer(b)},
+					Containers:         []corev1.Container{r.uploadContainer(b, token)},
+					Volumes:            r.volumes(b),
 				},
 			},
 		},

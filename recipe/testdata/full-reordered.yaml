@@ -1,0 +1,9 @@
+# The same image as full.yaml, written differently: fields in another order,
+# extensions unsorted and repeated, META keys unsorted and in decimal,
+# whitespace around a kernel argument.
+meta:
+  - {key: 12, value: "<tag & value>"}
+  - {key: 10, value: '{"externalIPs": ["192.0.2.10"]}'}
+overlay: {options: {configTxtAppend: "dtoverlay=disable-bt"}, name: rpi_generic}
+kernelArgs: ["  console=ttyS0,115200", "net.ifnames=0"]
+extensions: [util-linux-tools, iscsi-tools, util-linux-tools]

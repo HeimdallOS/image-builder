@@ -1,0 +1,1 @@
+{"extensions": ["util-linux-tools", "iscsi-tools"], "kernelArgs": ["console=ttyS0,115200", "net.ifnames=0"], "overlay": {"name": "rpi_generic", "options": {"configTxtAppend": "dtoverlay=disable-bt"}}, "meta": [{"key": 10, "value": "{\"externalIPs\": [\"192.0.2.10\"]}"}, {"key": 12, "value": "<tag & value>"}]}

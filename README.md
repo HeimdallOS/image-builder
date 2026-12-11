@@ -1,8 +1,128 @@
 # image-builder
 
-Builds HeimdallOS boot images from image recipes: small YAML files that list system extensions, kernel arguments, a board overlay and META values without naming a HeimdallOS version. The SHA-256 hash of a recipe's canonical form is its ID, and the same ID with another version gives the matching image for that version, so a node keeps its extensions across upgrades.
+image-builder builds HeimdallOS boot images from image recipes. A recipe is a small YAML file that lists system extensions, kernel arguments, a board overlay and META values without naming a HeimdallOS version. The SHA-256 hash of its canonical form is the recipe ID, and the same ID with another version gives the matching image for that version, so a node keeps its extensions across upgrades.
 
-The design is in [docs/design/0001-image-recipes.md](docs/design/0001-image-recipes.md). The service and the recipe library are being written; this README describes them as they land.
+There are two ways to build from a recipe. The imager builds one image locally with `docker run` and needs no service. The image-builder service, in this repository, stores recipes and builds any image on request: ISO, disk images, cloud images, network boot files, and installer images that `talosctl upgrade` pulls straight from the service. The design is in [docs/design/0001-image-recipes.md](docs/design/0001-image-recipes.md), and the user guide is on the website at [Build custom images](https://heimdallos.github.io/docs/how-to/custom-images/).
+
+## Recipes
+
+```yaml
+extensions:
+  - iscsi-tools
+  - util-linux-tools
+kernelArgs:
+  - console=ttyS0,115200
+overlay:
+  name: rpi_generic
+  options:
+    configTxtAppend: dtoverlay=disable-bt
+meta:
+  - key: 0x0a
+    value: '{"externalIPs": ["192.0.2.10"]}'
+```
+
+Every field is optional. Extensions are a set, so their order and repetitions do not change the ID; kernel arguments keep their order, because the kernel takes the last value of a repeated argument. Print the ID of a recipe without building anything:
+
+```console
+$ image-builder recipe id recipe.yaml
+caf8614f0f3ed6d650dd347d6a732170b3a16a18df089eaf716643b45f112a3a
+```
+
+The Go module `github.com/HeimdallOS/image-builder/recipe` parses recipes and computes IDs; the imager in HeimdallOS/heimdall uses the same module. The golden files in [recipe/testdata](recipe/testdata) pin the canonical form and the ID of each example.
+
+## The catalog
+
+A recipe names extensions, and the catalog in [recipe/catalog/catalog.yaml](recipe/catalog/catalog.yaml) says which image each name means for each HeimdallOS version. Every image is pinned by digest, and the entries for a released version never change. HeimdallOS does not build extensions yet, so the catalog lists extensions from [siderolabs/extensions](https://github.com/siderolabs/extensions) and overlays from [siderolabs/sbc-raspberrypi](https://github.com/siderolabs/sbc-raspberrypi) that contain no kernel modules. The HeimdallOS kernel loads only modules signed with its own key, so extensions with modules join the catalog when HeimdallOS builds them.
+
+## The service
+
+### API
+
+| Method and path | What it does |
+|---|---|
+| `POST /recipes` | Stores a recipe (YAML or JSON) and returns `{"id": "..."}`. |
+| `GET /recipes/<id>` | Returns the canonical form of a stored recipe. |
+| `GET /image/<id>/<version>/<kind>` | Returns an image, building it first if needed. `<kind>` is an imager profile such as `iso`, `metal`, `installer`, `aws` or `nocloud`, or `kernel`, `initramfs` or `cmdline`. Query parameters: `arch` (`amd64` by default) and, for the last three kinds, `platform` (`metal` by default). |
+| `GET /image/<id>/<version>/<kind>.bundle` | Returns the Sigstore bundle that signs the image. |
+| `GET /pxe/<id>/<version>` | Returns an iPXE script that boots the kernel and initramfs of the recipe. |
+| `GET /v2/installer/<id>/manifests/<version>` | Serves the installer as an OCI image, so `talosctl upgrade --image <host>/installer/<id>:<version>` works. |
+| `GET /healthz`, `GET /metrics` | Health check and Prometheus metrics. |
+
+```console
+$ curl -s -X POST --data-binary @recipe.yaml http://image-builder/recipes
+{"id":"5e108888de09be277ac9ce79abb57d3820a59aac76e3bb0b771f7a1b705211b9"}
+$ curl -fO -J http://image-builder/image/5e108888de09be277ac9ce79abb57d3820a59aac76e3bb0b771f7a1b705211b9/v1.15.0/iso
+```
+
+A request waits for its build up to `--request-wait`; after that it gets `202 Accepted` with `Retry-After` and the build goes on. Requests for the same image share one build.
+
+### How builds run
+
+With `--builder=kubernetes`, each build is a Job in the namespace of the service. Its init container runs `ghcr.io/heimdallos/imager:<version>`, pinned by digest, with the recipe resolved into imager flags, so every HeimdallOS version can be built, including those whose imager does not read recipes. Its second container sends the output back to the service over the internal port 8081 with a token that is valid for that build only. The Job gets no service account token and no credentials. The service then signs the file, stores it with a `build.json` that records how it was built, and pushes installer images to `--installer-repository`.
+
+With `--builder=docker`, the service runs the imager with `docker run` on its own machine. The end-to-end test uses this mode.
+
+Every build gets `SOURCE_DATE_EPOCH` from the imager image, so the same recipe, version and imager produce the same bytes.
+
+### Signing
+
+`--signing=key` (the default) signs every file and installer image with the cosign key at `--signing-key`; the key password is read from `COSIGN_PASSWORD`. Create the Secret yourself and mount it at `/var/run/image-builder/signing`:
+
+```console
+$ cosign generate-key-pair
+$ kubectl create secret generic image-builder-signing \
+    --from-file=cosign.key --from-literal=cosign.password='<password>'
+```
+
+Signatures made with a key are not uploaded to the public transparency log. Verify an ISO and an installer:
+
+```console
+$ cosign verify-blob --key cosign.pub --insecure-ignore-tlog \
+    --bundle metal-amd64.iso.bundle metal-amd64.iso
+$ cosign verify --key cosign.pub --insecure-ignore-tlog \
+    image-builder.example.com/installer/<id>:v1.15.0
+```
+
+`--signing=keyless` signs with the identity of the environment, such as the OIDC token of a GitHub Actions job, and records the signatures in the public transparency log. `--signing=none` turns signing off, for test instances.
+
+### Secure Boot
+
+Secure Boot images are off by default, and a request for a `secureboot-*` profile answers 400. To enable them, create a Secret with `uki-signing-key.pem`, `uki-signing-cert.pem` and `pcr-signing-key.pem`, the files that the imager reads from `/secureboot`, and start the service with `--secureboot-secret=<name>`. The Secret is mounted only into the imager container of Secure Boot builds. With `--builder=docker`, pass the directory with the same files as `--secureboot-dir`.
+
+### Deploying
+
+[deploy/](deploy/) is a kustomization for a test instance: the service, a registry for installer images inside the namespace, and a Role that lets the service manage Jobs in its own namespace. It keeps recipes and images in an `emptyDir` volume and does not sign. For production, set `--s3-endpoint`, `--s3-bucket` and the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` variables, and switch to `--signing=key`.
+
+```console
+$ kubectl apply -n image-builder -k deploy/
+```
+
+The API has no authentication. Keep the service inside your network, or put an authenticating proxy in front of `POST /recipes`.
+
+### Flags
+
+Run `image-builder serve --help` for the full list. The main ones:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--builder` | `kubernetes` | `kubernetes` runs a Job per build, `docker` runs `docker run`. |
+| `--installer-repository` | | Repository for built installer images (required). |
+| `--installer-arches` | `amd64` | Architectures in an installer index. |
+| `--store-dir`, `--s3-endpoint`, `--s3-bucket` | | Where recipes and images are kept. |
+| `--signing` | `key` | `key`, `keyless` or `none`. |
+| `--max-concurrent-builds` | `2` | Builds that run at the same time. |
+| `--build-timeout` | `20m` | Time limit of one build, including the queue. |
+| `--request-wait` | `15m` | How long a request waits for a build. |
+| `--callback-url`, `--uploader-image` | | Needed by `--builder=kubernetes`: where Jobs upload, and with which image. |
+
+## Development
+
+Tests and linters run in CI and in a pod of the test cluster, not on a laptop:
+
+```console
+$ go test -race ./... && (cd recipe && go test -race ./...)
+$ golangci-lint run ./... && (cd recipe && golangci-lint run -c ../.golangci.yml ./...)
+```
 
 ## How this code was written
 
@@ -10,4 +130,4 @@ image-builder was written in a clean room, from scratch, under the Apache Licens
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Talos is a trademark of Sidero Labs, Inc.; this project is not affiliated with Sidero Labs.
+Apache License 2.0, see [LICENSE](LICENSE). The extension and overlay images listed in the catalog are separate works under their own licenses. Talos is a trademark of Sidero Labs, Inc.; this project is not affiliated with Sidero Labs.

@@ -1,0 +1,5 @@
+# Kernel arguments keep their order: the kernel takes the last value of a
+# repeated argument, so this recipe differs from one with the order swapped.
+kernelArgs:
+  - net.ifnames=0
+  - console=ttyS0,115200

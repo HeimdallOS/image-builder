@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# A single-instance deployment for testing: recipes and images are kept in
+# an emptyDir volume, installers in a registry inside the namespace, and
+# nothing is signed. A production deployment sets --s3-endpoint and
+# --signing=key with the cosign Secret; see README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
+  - registry.yaml
+  - service.yaml

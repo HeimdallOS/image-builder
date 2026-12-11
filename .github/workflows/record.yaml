@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# Records the terminal session of the local build for the documentation
+# page "Build custom images from a recipe" on a self-hosted runner, so the
+# recording comes from a real run with the published imager.
+name: record
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: HeimdallOS version whose imager builds the image
+        default: v1.15.0-dev.9
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: [self-hosted, heimdall, kvm]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: install asciinema
+        run: |
+          command -v asciinema >/dev/null || {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends asciinema
+          }
+          asciinema --version
+      - name: record the local build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: hack/record-local-build.sh "${RUNNER_TEMP}/recordings"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recordings
+          path: ${{ runner.temp }}/recordings/
+      - name: clean up
+        if: always()
+        run: rm -rf "${RUNNER_TEMP}/recordings"

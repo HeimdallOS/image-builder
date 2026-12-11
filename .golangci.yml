@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# Lint rules of HeimdallOS Go code, the same as .golangci-heimdall.yml in
+# HeimdallOS/heimdall. The rules behind each linter are explained in
+# docs/process/code-style.md of that repository.
+version: "2"
+run:
+  tests: true
+linters:
+  default: none
+  enable:
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - cyclop
+    - dupl
+    - errorlint
+    - forbidigo
+    - funlen
+    - gocognit
+    - gocritic
+    - nestif
+    - revive
+    - wrapcheck
+  settings:
+    cyclop:
+      max-complexity: 15
+    dupl:
+      threshold: 120
+    forbidigo:
+      forbid:
+        - pattern: ^panic$
+          msg: a service must return an error instead of panicking; see docs/process/code-style.md
+      analyze-types: false
+    funlen:
+      lines: 80
+      statements: 50
+      ignore-comments: true
+    gocognit:
+      min-complexity: 20
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        # Our names follow the domain; a long name for a local is often clearer.
+        - paramTypeCombine
+        # Unnamed results are the norm in the code we inherit and in ours.
+        - unnamedResult
+        # Value receivers of small structs are intentional.
+        - hugeParam
+        # Kept for readability in table-driven tests.
+        - rangeValCopy
+        # nolintlint in .golangci.yml already checks //nolint comments.
+        - whyNoLint
+        # testify suites name their receiver "suite" throughout the code base.
+        - importShadow
+    nestif:
+      min-complexity: 5
+    revive:
+      rules:
+        - name: exported
+          arguments:
+            - checkPrivateReceivers
+        - name: var-naming
+        - name: error-strings
+        - name: error-naming
+        - name: error-return
+        - name: errorf
+        - name: unused-parameter
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: receiver-naming
+        - name: indent-error-flow
+        - name: unexported-return
+        - name: blank-imports
+        - name: package-comments
+    wrapcheck:
+      # Errors returned by these calls already carry their context, or are
+      # gRPC statuses that a caller compares by code, so wrapping adds nothing.
+      ignore-sigs:
+        - .Errorf(
+        - errors.New(
+        - errors.Unwrap(
+        - errors.Join(
+        - .Wrap(
+        - .Wrapf(
+        - .WithMessage(
+        - .WithMessagef(
+        - .WithStack(
+        - status.Error(
+        - status.Errorf(
+        - (*google.golang.org/grpc/internal/status.Status).Err()
+        - (context.Context).Err()
+        # Each goroutine of an errgroup wraps its own error.
+        - (*golang.org/x/sync/errgroup.Group).Wait()
+      ignore-package-globs:
+        # Errors from our own module already carry context added where they
+        # were created.
+        - github.com/HeimdallOS/image-builder/*
+  exclusions:
+    generated: strict
+    rules:
+      # A table-driven test is long and repetitive by design, and test helpers
+      # return errors straight to the test.
+      - path: _test\.go
+        linters:
+          - dupl
+          - funlen
+          - gocognit
+          - cyclop
+          - wrapcheck
+          - forbidigo
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

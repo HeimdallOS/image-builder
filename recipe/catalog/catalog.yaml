@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# System extensions and board overlays that image recipes can name.
+#
+# Each image covers the HeimdallOS versions from `since` (inclusive) to
+# `until` (exclusive; empty means every later version). Images are pinned by
+# digest. Never change an entry that covers a released version: to move an
+# extension to a new image for future releases, set `until` on the current
+# entry and add a new one.
+#
+# HeimdallOS does not build extensions yet. The entries below come from
+# siderolabs/extensions and siderolabs/sbc-raspberrypi (MPL-2.0) and contain
+# no kernel modules: the HeimdallOS kernel loads only modules signed with
+# its own key, so extensions with modules have to be built by HeimdallOS.
+extensions:
+  - name: iscsi-tools
+    description: iSCSI initiator daemon and tools, for storage such as Longhorn and OpenEBS.
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/iscsi-tools:v0.2.0@sha256:5c887effab3457700938b66b4de1ebd89f1c5025f20fd3a07b095d2994eec0fa
+  - name: util-linux-tools
+    description: Tools from util-linux, such as fstrim, which Longhorn and other storage need.
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/util-linux-tools:v1.6.8@sha256:4a7ab596634fa3e4c1745b376cc9b082207670bd9e7846203c90d4775c1540cb
+  - name: nfs-utils
+    description: NFS client tools, for NFS volumes and the NFS mode of storage drivers.
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/nfs-utils:v0.1.1@sha256:95c3fba1190eefbf54a4e969b79ea9db84d36056b913e6d8ab94d995ae482825
+  - name: qemu-guest-agent
+    description: QEMU guest agent, so that a hypervisor such as Proxmox or KubeVirt can shut the node down and read its addresses.
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/qemu-guest-agent:11.1.4@sha256:da664343d9f5077dfae0e8a9672a0f0cbeb7f584e9cf50c3d9247ca8d8be4b07
+  - name: tailscale
+    description: Tailscale client, which connects the node to a tailnet.
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/tailscale:1.106.4@sha256:522ccbb30a3e4d3dd1a505e9d0db6015a24e9664d29689c49506da59e136bb49
+  - name: crun
+    description: The crun container runtime, as an alternative runtime class for containerd.
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/crun:1.31@sha256:240838bbb187554a469d0ec61ee05f358204a1c60a7343c704236a043b560369
+overlays:
+  - name: rpi_generic
+    description: Raspberry Pi 4 and earlier boards, and the Compute Modules.
+    arch: arm64
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/sbc-raspberrypi:v0.3.0@sha256:6f4e52953e8f7742672f39075610810f5767bfc15347930205a0a7f62175b58e
+  - name: rpi_5
+    description: Raspberry Pi 5.
+    arch: arm64
+    images:
+      - since: v1.15.0-0
+        image: ghcr.io/siderolabs/sbc-raspberrypi:v0.3.0@sha256:6f4e52953e8f7742672f39075610810f5767bfc15347930205a0a7f62175b58e

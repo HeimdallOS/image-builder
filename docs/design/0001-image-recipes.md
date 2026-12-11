@@ -179,7 +179,7 @@ It listens on two ports: the public API on 8080, and on 8081 an internal endpoin
 | `POST /recipes` | Parses and validates the recipe in the body (YAML or JSON), checks that the catalog knows every extension and overlay, stores the canonical form and returns `{"id": "..."}`. Posting the same recipe twice returns the same ID. |
 | `GET /recipes/<id>` | Returns the canonical form of a stored recipe. |
 | `GET /image/<id>/<version>/<kind>` | Returns the image. `<kind>` is an imager profile (`iso`, `metal`, `installer`, `secureboot-iso`, `aws`, ...) or `kernel`, `initramfs` or `cmdline`; the query parameters `arch` (default `amd64`) and `platform` (default `metal`, for the last three kinds) select the variant. |
-| `GET /image/<id>/<version>/<kind>.sig` | Returns the cosign signature of that image. |
+| `GET /image/<id>/<version>/<kind>.bundle` | Returns the Sigstore bundle with the cosign signature of that image. |
 | `GET /pxe/<id>/<version>?arch=amd64` | Returns an iPXE script that boots the kernel and initramfs of the recipe. |
 | `GET /v2/...` | A read-only OCI distribution endpoint that serves installer images as `installer/<id>:<version>`. |
 | `GET /healthz`, `GET /metrics` | Health check and Prometheus metrics. |
@@ -203,7 +203,7 @@ The Job has no service account token, a deadline (`--build-timeout`, 20 minutes 
 When a Job fails, the service reads the last lines of the imager log and returns them in the error, so the user sees why the build failed.
 
 The service then signs the result and stores it.
-Files go to the object store under `images/<id>/<version>/<arch>/<file>`, next to a `build.json` that records the recipe ID, the version, the imager digest, the resolved extension images, `SOURCE_DATE_EPOCH` and the SHA-256 of every file.
+Files go to the object store under `images/<id>/<version>/<arch>/<kind>/<file>`, next to a `build.json` that records the recipe ID, the version, the imager digest, the resolved extension images, `SOURCE_DATE_EPOCH` and the SHA-256 of every file.
 Installer images go to the OCI registry given by `--installer-repository` with the tag `<id>-<version>`.
 The object store is S3-compatible storage, or a directory for a single-node installation.
 
@@ -222,7 +222,7 @@ The node pulls an installer image during an upgrade, so the service answers the 
 
 - `GET /v2/` answers 200, as a registry does.
 - `GET` or `HEAD /v2/installer/<id>/manifests/<version>` builds the installer for the configured architectures if it is not cached, pushes it to the backing registry and returns its manifest.
-- Manifests requested by digest, signature tags (`sha256-<digest>.sig`) and blobs are read from the backing registry and streamed to the client.
+- Manifests requested by digest, the digest-based tags under which cosign stores signatures (`sha256-<hex>` and `sha256-<hex>.sig`), and blobs are read from the backing registry and streamed to the client.
 - Every other method answers 405: the endpoint is read-only.
 
 With the service at `images.example.com`, a node upgrades to version v1.15.1 with the extensions of its recipe in one command:
@@ -250,7 +250,7 @@ Every artefact is signed with cosign.
 `--signing=key` signs with a private key from a Kubernetes Secret that the operator creates (`cosign.key` and `cosign.password`); the service refuses to start in this mode without the key.
 `--signing=keyless` signs with an identity from the environment, such as the OIDC token of a GitHub Actions job, and records the signature in the public transparency log; the end-to-end test uses it.
 `--signing=none` turns signing off, for a test instance.
-Files get a `.sig` file next to them in the object store; installer images get a cosign signature in the backing registry, which the proxy serves, so `cosign verify --key cosign.pub images.example.com/installer/<id>:<version>` works through the service.
+Files get a Sigstore bundle (`.bundle`) next to them in the object store, which `cosign verify-blob --bundle` checks; installer images get a cosign signature in the backing registry, which the proxy serves under the digest-based tags that cosign looks for, so `cosign verify --key cosign.pub images.example.com/installer/<id>:<version>` works through the service.
 
 #### Secure Boot
 

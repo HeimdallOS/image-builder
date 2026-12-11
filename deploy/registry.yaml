@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# A registry inside the namespace that holds the installer images. Nodes do
+# not pull from it directly: they pull through the installer endpoint of
+# the service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: image-builder-registry
+  labels:
+    app.kubernetes.io/name: image-builder-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: image-builder-registry
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: image-builder-registry
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: registry
+          image: registry:2.8.3
+          ports:
+            - containerPort: 5000
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/registry
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: image-builder-registry
+spec:
+  selector:
+    app.kubernetes.io/name: image-builder-registry
+  ports:
+    - port: 5000
+      targetPort: 5000

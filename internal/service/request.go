@@ -12,6 +12,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/HeimdallOS/image-builder/recipe"
+	"github.com/HeimdallOS/image-builder/recipe/catalog"
 )
 
 // Profiles are the imager profiles that the service builds. The list
@@ -110,6 +111,23 @@ func (r Request) imagerArgs() []string {
 	}
 
 	return []string{r.Kind, "--arch=" + r.Arch}
+}
+
+// supported drops the parts of the plan that the imager rejects for this
+// kind. A kernel or an initramfs carries no kernel arguments and no META
+// values: the cmdline part and the network boot script carry the kernel
+// arguments instead. An installer carries no META values, because the
+// imager writes META only into disk images and ISOs.
+func (r Request) supported(plan catalog.Plan) catalog.Plan {
+	switch {
+	case r.IsPart() && r.Kind != "cmdline":
+		plan.KernelArgs = nil
+		plan.Meta = nil
+	case strings.HasSuffix(r.Kind, "installer"):
+		plan.Meta = nil
+	}
+
+	return plan
 }
 
 func (r Request) String() string {

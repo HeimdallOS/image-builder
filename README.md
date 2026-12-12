@@ -21,7 +21,7 @@ meta:
     value: '{"externalIPs": ["192.0.2.10"]}'
 ```
 
-Every field is optional. Extensions are a set, so their order and repetitions do not change the ID; kernel arguments keep their order, because the kernel takes the last value of a repeated argument. Print the ID of a recipe without building anything:
+Every field is optional. Extensions are a set, so their order and repetitions do not change the ID; kernel arguments keep their order, because the kernel takes the last value of a repeated argument. Not every image can carry every field, so the service leaves out what the imager does not accept for a kind. A kernel and an initramfs carry neither kernel arguments nor META values; the `cmdline` part and the iPXE script carry the kernel arguments instead. An installer carries no META values, because the imager writes META only into disk images and ISOs. Print the ID of a recipe without building anything:
 
 ```console
 $ image-builder recipe id recipe.yaml

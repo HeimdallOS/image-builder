@@ -112,6 +112,17 @@ if [[ "${SIGNING}" == "keyless" ]]; then
 fi
 done_step
 
+step "check the network boot script and its kernel"
+curl -fsS -o "${WORK}/boot.ipxe" "http://127.0.0.1:18080/pxe/${id}/${VERSION}"
+cat "${WORK}/boot.ipxe"
+# The command line must be plain text with the kernel argument of the recipe.
+grep -q "^kernel .* talos.platform=metal .*console=ttyS0" "${WORK}/boot.ipxe"
+curl -fsS -o "${WORK}/kernel" "http://127.0.0.1:18080/image/${id}/${VERSION}/kernel"
+# A bootable x86 kernel has the "HdrS" signature at offset 0x202.
+[[ "$(dd if="${WORK}/kernel" bs=1 skip=514 count=4 2>/dev/null)" == "HdrS" ]]
+echo "the kernel is an uncompressed bzImage"
+done_step
+
 step "boot the ISO in QEMU"
 # SeaBIOS rather than OVMF: OVMF often hangs under nested virtualization
 # on the runners.

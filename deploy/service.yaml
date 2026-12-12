@@ -47,6 +47,8 @@ spec:
             - --work-dir=/var/lib/image-builder/work
             - --signing=none
             - --max-concurrent-builds=1
+            # One CPU is enough for the imager and fits small tenant quotas.
+            - --job-cpu=1
           env:
             - name: POD_NAMESPACE
               valueFrom:

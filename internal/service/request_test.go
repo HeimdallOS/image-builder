@@ -50,3 +50,30 @@ func TestSupportedDropsWhatTheImagerRejects(t *testing.T) {
 		})
 	}
 }
+
+func TestImagerArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		req  Request
+		want []string
+	}{
+		{
+			name: "a profile is passed by name",
+			req:  Request{Kind: "metal", Arch: "arm64"},
+			want: []string{"metal", "--arch=arm64"},
+		},
+		{
+			name: "a part starts from the raw iso profile with the requested platform",
+			req:  Request{Kind: "kernel", Arch: "amd64", Platform: "nocloud"},
+			want: []string{"iso", "--platform=nocloud", "--arch=amd64", "--output-kind=kernel"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.req.imagerArgs(); !slices.Equal(got, tt.want) {
+				t.Errorf("imagerArgs() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

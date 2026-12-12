@@ -107,7 +107,11 @@ func (r Request) storePrefix() string {
 // customisation flags of the recipe.
 func (r Request) imagerArgs() []string {
 	if r.IsPart() {
-		return []string{r.Platform, "--arch=" + r.Arch, "--output-kind=" + r.Kind}
+		// The parts start from the iso profile because its output format is
+		// raw: the profiles of disk images compress every output with zstd,
+		// and iPXE cannot boot a compressed kernel or read a compressed
+		// command line. --platform sets talos.platform for the part.
+		return []string{"iso", "--platform=" + r.Platform, "--arch=" + r.Arch, "--output-kind=" + r.Kind}
 	}
 
 	return []string{r.Kind, "--arch=" + r.Arch}

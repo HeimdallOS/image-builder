@@ -58,7 +58,7 @@ A request waits for its build up to `--request-wait`; after that it gets `202 Ac
 
 ### How builds run
 
-With `--builder=kubernetes`, each build is a Job in the namespace of the service. Its init container runs `ghcr.io/heimdallos/imager:<version>`, pinned by digest, with the recipe resolved into imager flags, so every HeimdallOS version can be built, including those whose imager does not read recipes. Its second container sends the output back to the service over the internal port 8081 with a token that is valid for that build only. The Job gets no service account token and no credentials. The service then signs the file, stores it with a `build.json` that records how it was built, and pushes installer images to `--installer-repository`.
+With `--builder=kubernetes`, each build is a Job in the namespace of the service. Its init container runs `ghcr.io/heimdallos/imager:<version>`, pinned by digest, with the recipe resolved into imager flags, so every HeimdallOS version can be built, including those whose imager does not read recipes. Its second container sends the output back to the service over the internal port 8081 with a token that is valid for that build only. The Job gets no service account token and no credentials. If Kubernetes refuses to create the pod of a build Job for two minutes, for example because the namespace quota is exhausted, the build fails with the reason from the Job's events instead of waiting for `--build-timeout`. The service then signs the file, stores it with a `build.json` that records how it was built, and pushes installer images to `--installer-repository`.
 
 With `--builder=docker`, the service runs the imager with `docker run` on its own machine. The end-to-end test uses this mode.
 
@@ -114,6 +114,7 @@ Run `image-builder serve --help` for the full list. The main ones:
 | `--build-timeout` | `20m` | Time limit of one build, including the queue. |
 | `--request-wait` | `15m` | How long a request waits for a build. |
 | `--callback-url`, `--uploader-image` | | Needed by `--builder=kubernetes`: where Jobs upload, and with which image. |
+| `--job-cpu`, `--job-memory`, `--job-ephemeral-storage` | `2`, `4Gi`, `10Gi` | Requests and limits of the imager container in a build Job. |
 
 ## Development
 

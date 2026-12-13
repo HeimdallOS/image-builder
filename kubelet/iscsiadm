@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# Runs iscsiadm in the namespaces of the iscsid daemon on the host, so the
+# kubelet uses the host's iSCSI sessions.
+
+iscsid_pid=$(pgrep -o iscsid)
+
+if [ -z "${iscsid_pid}" ]; then
+  echo "iscsiadm: iscsid is not running on this node; install the iscsi-tools extension" >&2
+  exit 1
+fi
+
+exec nsenter --target="${iscsid_pid}" --mount --net -- /usr/local/sbin/iscsiadm "$@"

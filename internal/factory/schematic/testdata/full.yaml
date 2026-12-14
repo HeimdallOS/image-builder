@@ -1,0 +1,26 @@
+# Every field of the community edition, written in an unusual key order.
+customization:
+  diskImage:
+    sectorSize: 4096
+  secureboot:
+    includeWellKnownCertificates: true
+    enrollKeys: force
+  bootloader: sd-boot
+  systemExtensions:
+    officialExtensions:
+      - siderolabs/qemu-guest-agent
+  meta:
+    - value: "{}"
+      key: 0x0a
+  extraKernelArgs:
+    - vga=791
+  embeddedMachineConfiguration: |
+    apiVersion: v1alpha1
+    kind: HostnameConfig
+    hostname: node-1
+    auto: off
+overlay:
+  options:
+    configTxtAppend: dtoverlay=disable-bt
+  name: rpi_5
+  image: siderolabs/sbc-raspberrypi

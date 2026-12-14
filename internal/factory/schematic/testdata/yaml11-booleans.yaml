@@ -1,0 +1,15 @@
+# Strings that YAML 1.1 reads as booleans, in values and in option keys.
+overlay:
+  image: siderolabs/sbc-raspberrypi
+  name: rpi_generic
+  options:
+    "on": "Yes"
+    flag: "OFF"
+customization:
+  extraKernelArgs:
+    - "y"
+    - "no"
+    - "True"
+  meta:
+    - key: 10
+      value: "on"

@@ -1,0 +1,6 @@
+customization:
+  extraKernelArgs:
+    - "talos.config=https://example.com/config?node=ü&x='y'"
+    - "-"
+    - "yes"
+    - "0x10"

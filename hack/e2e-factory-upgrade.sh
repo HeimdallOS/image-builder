@@ -124,9 +124,6 @@ curl -fsSL -o talos.iso "${FACTORY}/image/${id}/${TALOS_VERSION}/metal-amd64.iso
 cat > patch.yaml <<EOF
 machine:
   certSANs: [127.0.0.1]
-  install:
-    disk: /dev/vda
-    image: factory.talos.dev/installer/${id}:${TALOS_VERSION}
   registries:
     mirrors:
       ${NODE_SERVICE}:
@@ -134,8 +131,11 @@ machine:
 EOF
 # A worker that never joins a cluster is enough: the upgrade skips the
 # drain of a node whose kubelet has no client certificate.
+# Talos Linux 1.14 writes the install settings as a separate document, so
+# they are passed as flags rather than in the patch.
 talosctl gen config factory-upgrade https://10.0.2.15:6443 \
-  --output-types worker,talosconfig --output . --config-patch @patch.yaml --force > /dev/null
+  --install-disk /dev/vda --install-image "factory.talos.dev/installer/${id}:${TALOS_VERSION}" \
+  --output-types worker,talosconfig --output . --config-patch @patch.yaml --force > gen-config.log 2>&1
 talosctl config endpoint 127.0.0.1
 talosctl config node 127.0.0.1
 

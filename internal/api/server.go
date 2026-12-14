@@ -52,6 +52,9 @@ type Server struct {
 	// publicURL is the base URL in iPXE scripts; empty means the URL the
 	// client used.
 	publicURL string
+	// schematics is the Image Factory compatibility layer, or nil when it
+	// is off.
+	schematics Schematics
 }
 
 // NewServer returns the API server.
@@ -74,6 +77,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /image/{id}/{version}/{kind}", s.getImage)
 	mux.HandleFunc("GET /pxe/{id}/{version}", s.getPXE)
 	s.registerRegistry(mux)
+
+	if s.schematics != nil {
+		s.registerFactory(mux)
+	}
 
 	return mux
 }
@@ -110,6 +117,19 @@ func (s *Server) getRecipe(w http.ResponseWriter, r *http.Request) {
 
 // getImage serves an image file, or with the suffix .bundle its signature.
 func (s *Server) getImage(w http.ResponseWriter, r *http.Request) {
+	schematic, err := s.storedSchematic(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+
+		return
+	}
+
+	if schematic != nil {
+		s.getFactoryImage(w, r, schematic)
+
+		return
+	}
+
 	kind, wantBundle := strings.CutSuffix(r.PathValue("kind"), ".bundle")
 
 	ctx, cancel := context.WithTimeout(r.Context(), s.requestWait)
@@ -196,5 +216,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(body) // an error means the client is gone
+	// Error messages name paths such as kernel-<arch>; keep them readable.
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	encoder.Encode(body) // an error means the client is gone
 }

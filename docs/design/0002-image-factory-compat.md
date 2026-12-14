@@ -150,7 +150,7 @@ The only existing paths that change are `/v2/<repo>/<id>/...` other than `instal
 - Unit tests of the translation, including every rejected field, and of the path mapping, including every unsupported path.
 - API tests with the fake builder: posting a schematic, the mapping endpoints, an image through a Factory path served from the same cache as its recipe, the iPXE script, installers under `installer/` and `metal-installer/`, and the errors.
 - The end-to-end workflow on the self-hosted runners posts a schematic, builds the ISO through `metal-amd64.iso` on one instance and through the recipe path on another, compares the hashes, and boots the ISO in QEMU.
-- `hack/e2e-factory-upgrade.sh` boots a node from the ISO, installs it, and upgrades it with `talosctl upgrade --image <service>/installer/<schematic-id>:<version>`, then checks the version and the extension on the node.
+- `hack/e2e-factory-upgrade.sh` posts the schematic to `factory.talos.dev` and to the service and compares the IDs, downloads an ISO and an iPXE script by Image Factory paths, boots the Talos Linux v1.14.8 ISO of the same schematic from Sidero's Image Factory in QEMU, installs it as a single control plane node, and upgrades it with Sidero's `talosctl upgrade --image <service>/installer/<schematic-id>:<version>`. It then checks that the node reports the HeimdallOS version and runs the extension. The node runs no Kubernetes, so the upgrade skips the drain. The workflow records the script with asciinema for the documentation.
 
 ## Alternatives
 

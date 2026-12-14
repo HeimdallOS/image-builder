@@ -51,6 +51,7 @@ jobs:
           command -v qemu-system-x86_64 >/dev/null || missing+=(qemu-system-x86)
           command -v qemu-img >/dev/null || missing+=(qemu-utils)
           command -v jq >/dev/null || missing+=(jq)
+          command -v asciinema >/dev/null || missing+=(asciinema)
           if (( ${#missing[@]} )); then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends "${missing[@]}"
@@ -71,7 +72,15 @@ jobs:
       - name: upgrade a Talos Linux node by schematic ID
         env:
           SIGNING: ${{ github.event.pull_request.head.repo.fork && 'none' || 'keyless' }}
-        run: hack/e2e-factory-upgrade.sh "${RUNNER_TEMP}/e2e"
+        # The recording is the terminal session on the documentation page
+        # "Use image-builder with Image Factory schematics". asciinema
+        # does not pass on the exit status, so the script writes it.
+        run: |
+          mkdir -p "${RUNNER_TEMP}/e2e/recordings"
+          asciinema rec --overwrite --cols 120 --rows 36 \
+            --command "hack/e2e-factory-upgrade.sh ${RUNNER_TEMP}/e2e; echo \$? > ${RUNNER_TEMP}/e2e/factory-upgrade.status" \
+            "${RUNNER_TEMP}/e2e/recordings/factory-upgrade.cast"
+          exit "$(cat "${RUNNER_TEMP}/e2e/factory-upgrade.status")"
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -81,6 +90,7 @@ jobs:
             ${{ runner.temp }}/e2e/*.log
             ${{ runner.temp }}/e2e/factory-upgrade/*.log
             ${{ runner.temp }}/e2e/factory-upgrade/*.txt
+            ${{ runner.temp }}/e2e/recordings/
           if-no-files-found: ignore
       - name: clean up
         if: always()

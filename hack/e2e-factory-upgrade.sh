@@ -9,7 +9,8 @@
 # Image Factory paths, boots the Talos Linux ISO of the schematic in QEMU,
 # installs it with Sidero's installer, and then runs
 #   talosctl upgrade --image <image-builder>/installer/<schematic-id>:<version>
-# with Sidero's talosctl. The test passes when the node reports the
+# with Sidero's talosctl (--drain=false, because the node runs no
+# Kubernetes). The test passes when the node reports the
 # HeimdallOS version and still runs the extension of the schematic.
 #
 # The commands a user would type are printed with a "$" prompt, so that a
@@ -108,6 +109,10 @@ show image-builder factory migrate "${id}" --version "${VERSION}" --image-builde
 step "Image Factory paths build HeimdallOS images"
 show curl -fsS -o metal-amd64.iso "${SERVICE}/image/${id}/${VERSION}/metal-amd64.iso"
 show ls -l metal-amd64.iso
+recipe_id="$(jq -r .recipeID <<< "${ours}")"
+show curl -fsS -o by-recipe.iso "${SERVICE}/image/${recipe_id}/${VERSION}/iso"
+show sha256sum metal-amd64.iso by-recipe.iso
+[[ "$(sha256sum < metal-amd64.iso)" == "$(sha256sum < by-recipe.iso)" ]]
 show curl -fsS "${SERVICE}/pxe/${id}/${VERSION}/metal-amd64"
 show curl -sS "${SERVICE}/image/${id}/${VERSION}/aws-amd64.iso"
 echo
@@ -129,13 +134,14 @@ machine:
       ${NODE_SERVICE}:
         endpoints: [http://${NODE_SERVICE}]
 EOF
-# A worker that never joins a cluster is enough: the upgrade skips the
-# drain of a node whose kubelet has no client certificate.
+# A single control plane node that is never bootstrapped is enough: it
+# issues its own API certificate, which a worker would need a control plane
+# for, and without Kubernetes there is nothing to drain.
 # Talos Linux 1.14 writes the install settings as a separate document, so
 # they are passed as flags rather than in the patch.
 talosctl gen config factory-upgrade https://10.0.2.15:6443 \
   --install-disk /dev/vda --install-image "factory.talos.dev/installer/${id}:${TALOS_VERSION}" \
-  --output-types worker,talosconfig --output . --config-patch @patch.yaml --force > gen-config.log 2>&1
+  --output-types controlplane,talosconfig --output . --config-patch @patch.yaml --force > gen-config.log 2>&1
 talosctl config endpoint 127.0.0.1
 talosctl config node 127.0.0.1
 
@@ -149,7 +155,7 @@ qemu-system-x86_64 \
   -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:50000-:50000" -device virtio-net-pci,netdev=net0 \
   -display none -serial file:console.log &
 PIDS+=($!)
-wait_for 300 "maintenance mode" talosctl apply-config --insecure --nodes 127.0.0.1 --file worker.yaml
+wait_for 300 "maintenance mode" talosctl apply-config --insecure --nodes 127.0.0.1 --file controlplane.yaml
 wait_for "${BOOT_TIMEOUT}" "the installed node to answer" talosctl version
 
 step "A Talos Linux ${TALOS_VERSION} node, installed from factory.talos.dev with this schematic"
@@ -157,7 +163,7 @@ show talosctl version
 show talosctl get extensions
 
 step "Upgrade the node to HeimdallOS: only the host of the installer changes"
-show talosctl upgrade --image "${NODE_SERVICE}/installer/${id}:${VERSION}" --wait --timeout 15m
+show talosctl upgrade --image "${NODE_SERVICE}/installer/${id}:${VERSION}" --drain=false --timeout 15m
 
 step "The node runs HeimdallOS ${VERSION} with the same extension"
 wait_for "${BOOT_TIMEOUT}" "the upgraded node to answer" talosctl version

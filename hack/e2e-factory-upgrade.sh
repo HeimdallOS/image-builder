@@ -56,10 +56,11 @@ wait_for() {
   local timeout="$1" what="$2"
   shift 2
   local deadline=$((SECONDS + timeout))
-  until "$@" > /dev/null 2>&1; do
+  until "$@" > wait.log 2>&1; do
     if (( SECONDS > deadline )); then
       tail -60 console.log || true
-      echo "${what} did not happen within ${timeout} seconds" >&2
+      echo "${what} did not happen within ${timeout} seconds; the last attempt said:" >&2
+      cat wait.log >&2
       return 1
     fi
     sleep 5

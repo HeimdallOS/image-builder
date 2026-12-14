@@ -107,7 +107,7 @@ show curl -fsS "${SERVICE}/schematics/${id}/recipe"
 show image-builder factory migrate "${id}" --version "${VERSION}" --image-builder "${NODE_SERVICE}"
 
 step "Image Factory paths build HeimdallOS images"
-show curl -fsS -o metal-amd64.iso "${SERVICE}/image/${id}/${VERSION}/metal-amd64.iso"
+show curl -fsS --retry 2 --retry-all-errors -o metal-amd64.iso "${SERVICE}/image/${id}/${VERSION}/metal-amd64.iso"
 show ls -l metal-amd64.iso
 recipe_id="$(jq -r .recipeID <<< "${ours}")"
 show curl -fsS -o by-recipe.iso "${SERVICE}/image/${recipe_id}/${VERSION}/iso"

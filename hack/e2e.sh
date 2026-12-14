@@ -4,10 +4,12 @@
 #
 # End-to-end test of image-builder with the real imager of a HeimdallOS
 # version. It starts two service instances with the docker builder, posts a
-# recipe with one extension, downloads the ISO from both and compares the
-# hashes (the builds must be reproducible), verifies the signature, pulls
-# the installer through the OCI endpoint, and boots the ISO in QEMU until
-# the console shows that the extension was enabled.
+# recipe with one extension and the Image Factory schematic that means the
+# same, builds the ISO through the Image Factory path on one instance and
+# through the recipe path on the other and compares the hashes (the builds
+# must be reproducible and the paths equivalent), verifies the signature,
+# pulls the installer through the OCI endpoint, and boots the ISO in QEMU
+# until the console shows that the extension was enabled.
 #
 # Usage: hack/e2e.sh <work-dir>
 # Environment: VERSION (HeimdallOS version), SIGNING (keyless or none),
@@ -77,8 +79,29 @@ echo "local:   ${local_id}"
 curl -fsS -X POST --data-binary @"${WORK}/recipe.yaml" http://127.0.0.1:18090/recipes > /dev/null
 done_step
 
-step "build the ISO on both instances and compare the hashes"
-curl -fsS -o "${WORK}/first.iso" "http://127.0.0.1:18080/image/${id}/${VERSION}/iso"
+cat > "${WORK}/schematic.yaml" <<'EOF'
+customization:
+  extraKernelArgs:
+    - console=ttyS0
+  systemExtensions:
+    officialExtensions:
+      - siderolabs/iscsi-tools
+EOF
+# The ID that factory.talos.dev returned for this schematic on 2026-12-14.
+FACTORY_ID=63f3cb71c3db133397dd558a2618e69a59bee9d311046f406386aeeed33e6f32
+
+step "post the Image Factory schematic and check both IDs"
+schematic="$(curl -fsS -X POST --data-binary @"${WORK}/schematic.yaml" http://127.0.0.1:18080/schematics)"
+echo "${schematic}" | jq .
+schematic_id="$(echo "${schematic}" | jq -r .id)"
+[[ "${schematic_id}" == "${FACTORY_ID}" ]]
+[[ "$(./image-builder factory id "${WORK}/schematic.yaml")" == "${FACTORY_ID}" ]]
+[[ "$(echo "${schematic}" | jq -r .recipeID)" == "${id}" ]]
+curl -fsS "http://127.0.0.1:18080/schematics/${schematic_id}/recipe" | jq .
+done_step
+
+step "build the ISO through the Image Factory path and the recipe path and compare the hashes"
+curl -fsS -o "${WORK}/first.iso" "http://127.0.0.1:18080/image/${schematic_id}/${VERSION}/metal-amd64.iso"
 curl -fsS -o "${WORK}/second.iso" "http://127.0.0.1:18090/image/${id}/${VERSION}/iso"
 sha256sum "${WORK}/first.iso" "${WORK}/second.iso"
 [[ "$(sha256sum < "${WORK}/first.iso")" == "$(sha256sum < "${WORK}/second.iso")" ]]

@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/HeimdallOS/image-builder/internal/api"
+	"github.com/HeimdallOS/image-builder/internal/factory"
 	"github.com/HeimdallOS/image-builder/internal/oci"
 	"github.com/HeimdallOS/image-builder/internal/service"
 	"github.com/HeimdallOS/image-builder/internal/upload"
@@ -53,6 +54,7 @@ type serveFlags struct {
 	requestWait         time.Duration
 	secureBootDir       string
 	kube                kubeFlags
+	imageFactoryAPI     bool
 }
 
 func serveCommand() *cobra.Command {
@@ -88,6 +90,7 @@ func serveCommand() *cobra.Command {
 	fs.DurationVar(&f.buildTimeout, "build-timeout", 20*time.Minute, "time limit of one build, including the wait for a free slot")
 	fs.DurationVar(&f.requestWait, "request-wait", 15*time.Minute, "how long a request waits for a build before it gets 202 Accepted")
 	fs.StringVar(&f.secureBootDir, "secureboot-dir", "", "directory with the Secure Boot keys, for --builder=docker; empty disables Secure Boot images")
+	fs.BoolVar(&f.imageFactoryAPI, "image-factory-api", true, "also serve the Image Factory API: schematics, image paths, network boot paths and installer repositories under their Image Factory names")
 	f.kube.register(cmd)
 
 	return cmd
@@ -111,6 +114,9 @@ func serve(ctx context.Context, f *serveFlags) error {
 	defer svc.Close()
 
 	server := api.NewServer(svc, w.registry, logger, f.requestWait, f.publicURL)
+	if f.imageFactoryAPI {
+		server.WithSchematics(factory.NewLayer(w.cfg.Store, svc, w.cfg.Catalog))
+	}
 
 	metrics := prometheus.NewRegistry()
 	metrics.MustRegister(svc.Collectors()...)

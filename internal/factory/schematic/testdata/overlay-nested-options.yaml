@@ -1,0 +1,9 @@
+overlay:
+  name: rpi_generic
+  image: siderolabs/sbc-raspberrypi
+  options:
+    zeta: 1
+    alpha:
+      nested: true
+      list: [a, b]
+customization: {}

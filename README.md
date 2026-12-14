@@ -115,6 +115,28 @@ Run `image-builder serve --help` for the full list. The main ones:
 | `--request-wait` | `15m` | How long a request waits for a build. |
 | `--callback-url`, `--uploader-image` | | Needed by `--builder=kubernetes`: where Jobs upload, and with which image. |
 
+## Image Factory schematics
+
+The service also speaks the API of Sidero's Image Factory, so that a user who addresses images by schematic ID changes only the host name. `POST /schematics` takes a schematic in YAML or JSON and returns the ID that `factory.talos.dev` returns for the same document, together with the ID of the recipe the schematic translates to:
+
+```console
+$ curl -s -X POST --data-binary @schematic.yaml http://image-builder/schematics
+{"id":"63f3cb71c3db133397dd558a2618e69a59bee9d311046f406386aeeed33e6f32","recipeID":"...","schematic":"customization:\n    ..."}
+```
+
+After that, the Image Factory paths work with the schematic ID: `/image/<schematic-id>/<version>/metal-amd64.iso`, `kernel-amd64`, `initramfs-amd64.xz`, `cmdline-metal-amd64`, `installer-amd64.tar`, disk images such as `metal-amd64.raw.zst`, `/pxe/<schematic-id>/<version>/metal-amd64`, and the installer images `installer/<schematic-id>:<version>` and `metal-installer/<schematic-id>:<version>`. `GET /schematics/<id>/recipe` and `GET /recipes/<id>/schematics` show the mapping between the two IDs.
+
+Official extension names such as `siderolabs/iscsi-tools` map to the catalog, and a schematic with an extension that the catalog lacks is refused with the list of extensions it has. An embedded machine configuration, the choice of bootloader and Secure Boot key enrolment options have no equivalent in a recipe and are refused with a message that says what to use instead. `--image-factory-api=false` turns the layer off.
+
+`image-builder factory migrate` prints the recipe and the installer reference that replace a schematic for a HeimdallOS version:
+
+```console
+$ image-builder factory migrate 63f3cb71c3db133397dd558a2618e69a59bee9d311046f406386aeeed33e6f32 \
+    --version v1.15.0-heimdall.2 --image-builder images.example.com
+```
+
+The design, the list of supported paths and fields, and what we read of the Image Factory are in [docs/design/0002-image-factory-compat.md](docs/design/0002-image-factory-compat.md).
+
 ## Development
 
 Tests and linters run in CI and in a pod of the test cluster, not on a laptop:
@@ -126,8 +148,10 @@ $ golangci-lint run ./... && (cd recipe && golangci-lint run -c ../.golangci.yml
 
 ## How this code was written
 
-image-builder was written in a clean room, from scratch, under the Apache License 2.0. Its authors did not open, read or search the code of `siderolabs/image-factory`, nor Sidero's documentation of the Image Factory and its schematics. The design comes from the requirements in [HeimdallOS/heimdall#66](https://github.com/HeimdallOS/heimdall/issues/66) and from the HeimdallOS imager (`cmd/installer` and `pkg/imager` in [HeimdallOS/heimdall](https://github.com/HeimdallOS/heimdall)), whose code belongs to the project. Where the service has to behave like an existing tool, it follows public specifications: the OCI distribution specification for the installer endpoint and the iPXE scripting language for network boot.
+The recipe core of image-builder was written in a clean room, from scratch, under the Apache License 2.0. Its authors did not open, read or search the code of `siderolabs/image-factory`, nor Sidero's documentation of the Image Factory and its schematics. The design comes from the requirements in [HeimdallOS/heimdall#66](https://github.com/HeimdallOS/heimdall/issues/66) and from the HeimdallOS imager (`cmd/installer` and `pkg/imager` in [HeimdallOS/heimdall](https://github.com/HeimdallOS/heimdall)), whose code belongs to the project. Where the service has to behave like an existing tool, it follows public specifications: the OCI distribution specification for the installer endpoint and the iPXE scripting language for network boot.
+
+The Image Factory compatibility layer in `internal/factory` is separate from the core. For it, its authors read the API description (`docs/api.md`) and the schematic data model (`pkg/schematic/schematic.go`) of `siderolabs/image-factory`, which are under the Mozilla Public License 2.0, because a schematic ID is the hash of that data model's encoding. `internal/factory/schematic/schematic.go` follows the data model and keeps the MPL-2.0 notice; the rest of the layer is new code under Apache-2.0.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). The extension and overlay images listed in the catalog are separate works under their own licenses. Talos is a trademark of Sidero Labs, Inc.; this project is not affiliated with Sidero Labs.
+Apache License 2.0, see [LICENSE](LICENSE), except `internal/factory/schematic/schematic.go`, which is under the Mozilla Public License 2.0 as its header says. The extension and overlay images listed in the catalog are separate works under their own licenses. Talos is a trademark of Sidero Labs, Inc.; this project is not affiliated with Sidero Labs.

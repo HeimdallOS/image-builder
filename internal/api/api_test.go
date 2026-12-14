@@ -30,6 +30,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/HeimdallOS/image-builder/internal/api"
+	"github.com/HeimdallOS/image-builder/internal/factory"
 	"github.com/HeimdallOS/image-builder/internal/oci"
 	"github.com/HeimdallOS/image-builder/internal/service"
 	"github.com/HeimdallOS/image-builder/internal/store"
@@ -196,7 +197,8 @@ func newEnv(t *testing.T, runner *fakeRunner, requestWait time.Duration) *env {
 	})
 	t.Cleanup(svc.Close)
 
-	server := httptest.NewServer(api.NewServer(svc, repo, zap.NewNop(), requestWait, "").Handler())
+	apiServer := api.NewServer(svc, repo, zap.NewNop(), requestWait, "").WithSchematics(factory.NewLayer(dir, svc, cat))
+	server := httptest.NewServer(apiServer.Handler())
 	t.Cleanup(server.Close)
 
 	return &env{server: server, runner: runner, signer: signer}

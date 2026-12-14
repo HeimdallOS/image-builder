@@ -1,0 +1,5 @@
+customization:
+  extraKernelArgs:
+    - console=ttyS0,115200
+    - net.ifnames=0
+    - console=tty0

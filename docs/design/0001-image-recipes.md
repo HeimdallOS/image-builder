@@ -37,7 +37,7 @@ HeimdallOS images cannot come from there, and a cluster in an air-gapped network
 
 - A web interface for composing recipes. The API and the YAML file come first.
 - Building system extensions. The catalog points at extension images that are built elsewhere.
-- Serving the Talos API or Sidero's Image Factory API. Clients that speak that API are not a target.
+- Serving the Talos API or Sidero's Image Factory API. Clients that speak that API are not a target. (Design 0002 later added the Image Factory API as a separate layer on top of recipes.)
 - Public multi-tenant hosting with quotas and accounts. The first deployment is internal to one organisation.
 
 ## Clean room

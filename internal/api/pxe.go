@@ -26,7 +26,7 @@ func (s *Server) getPXE(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.requestWait)
 	defer cancel()
 
-	cmdline, err := s.buildBootParts(ctx, r)
+	cmdline, err := s.buildBootParts(ctx, imageRequest(r, ""))
 	if err != nil {
 		s.fail(w, err)
 
@@ -43,16 +43,19 @@ func (s *Server) getPXE(w http.ResponseWriter, r *http.Request) {
 		base, query, cmdline, base, query)
 }
 
-// buildBootParts builds the kernel, the initramfs and the command line in
-// parallel and returns the command line.
-func (s *Server) buildBootParts(ctx context.Context, r *http.Request) (string, error) {
+// buildBootParts builds the kernel, the initramfs and the command line of
+// the recipe, version, architecture and platform of base in parallel and
+// returns the command line.
+func (s *Server) buildBootParts(ctx context.Context, base service.Request) (string, error) {
 	var cmdline string
 
 	g, ctx := errgroup.WithContext(ctx)
 
 	for _, kind := range []string{"kernel", "initramfs"} {
 		g.Go(func() error {
-			_, err := s.builder.Image(ctx, imageRequest(r, kind))
+			req := base
+			req.Kind = kind
+			_, err := s.builder.Image(ctx, req)
 
 			return err
 		})
@@ -60,7 +63,9 @@ func (s *Server) buildBootParts(ctx context.Context, r *http.Request) (string, e
 
 	g.Go(func() error {
 		var err error
-		cmdline, err = s.readCmdline(ctx, imageRequest(r, "cmdline"))
+		req := base
+		req.Kind = "cmdline"
+		cmdline, err = s.readCmdline(ctx, req)
 
 		return err
 	})

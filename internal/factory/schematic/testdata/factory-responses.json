@@ -1,0 +1,71 @@
+{
+  "_comment": "Responses of POST https://factory.talos.dev/schematics for the inputs in this directory, fetched once on 2026-12-14. Do not edit by hand: the IDs are what Sidero's public Image Factory returned.",
+  "fetched": "2026-12-14",
+  "source": "https://factory.talos.dev/schematics",
+  "cases": {
+    "bootloader-dual-boot.yaml": {
+      "id": "43a1a6104d8dcd6547983f4ed13abb6f5e8a1b2fdad796c69e7db6e95d122884",
+      "schematic": "customization:\n    bootloader: dual-boot\n"
+    },
+    "bootloader-none.yaml": {
+      "id": "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba",
+      "schematic": "customization: {}\n"
+    },
+    "default.yaml": {
+      "id": "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba",
+      "schematic": "customization: {}\n"
+    },
+    "duplicate-extensions.yaml": {
+      "id": "232bb24bc560b850982acc18cab001d589e0124176c57a941eae66c6c5c33a67",
+      "schematic": "customization:\n    systemExtensions:\n        officialExtensions:\n            - siderolabs/a\n            - siderolabs/a\n"
+    },
+    "e2e.yaml": {
+      "id": "63f3cb71c3db133397dd558a2618e69a59bee9d311046f406386aeeed33e6f32",
+      "schematic": "customization:\n    extraKernelArgs:\n        - console=ttyS0\n    systemExtensions:\n        officialExtensions:\n            - siderolabs/iscsi-tools\n"
+    },
+    "empty.yaml": {
+      "error": "EOF",
+      "status": 400
+    },
+    "extensions-reordered.yaml": {
+      "id": "ffdc59f4fd5b62784876a03c3e31a81fbfecc871eaa7f27aca33b9f5ff1ec96e",
+      "schematic": "customization:\n    systemExtensions:\n        officialExtensions:\n            - siderolabs/util-linux-tools\n            - siderolabs/iscsi-tools\n"
+    },
+    "extensions.yaml": {
+      "id": "613e1592b2da41ae5e265e8789429f22e121aab91cb4deb6bc3c0b6262961245",
+      "schematic": "customization:\n    systemExtensions:\n        officialExtensions:\n            - siderolabs/iscsi-tools\n            - siderolabs/util-linux-tools\n"
+    },
+    "full.json": {
+      "id": "3b3db8afd00bb4e9eb9490449662e8042a158de068e68ee2b7a05790d13b1e50",
+      "schematic": "overlay:\n    image: siderolabs/sbc-raspberrypi\n    name: rpi_5\n    options:\n        configTxtAppend: dtoverlay=disable-bt\ncustomization:\n    embeddedMachineConfiguration: |\n        apiVersion: v1alpha1\n        kind: HostnameConfig\n        hostname: node-1\n        auto: off\n    extraKernelArgs:\n        - vga=791\n    meta:\n        - key: 10\n          value: '{}'\n    systemExtensions:\n        officialExtensions:\n            - siderolabs/qemu-guest-agent\n    bootloader: sd-boot\n    secureboot:\n        enrollKeys: force\n        includeWellKnownCertificates: true\n    diskImage:\n        sectorSize: 4096\n"
+    },
+    "full.yaml": {
+      "id": "3b3db8afd00bb4e9eb9490449662e8042a158de068e68ee2b7a05790d13b1e50",
+      "schematic": "overlay:\n    image: siderolabs/sbc-raspberrypi\n    name: rpi_5\n    options:\n        configTxtAppend: dtoverlay=disable-bt\ncustomization:\n    embeddedMachineConfiguration: |\n        apiVersion: v1alpha1\n        kind: HostnameConfig\n        hostname: node-1\n        auto: off\n    extraKernelArgs:\n        - vga=791\n    meta:\n        - key: 10\n          value: '{}'\n    systemExtensions:\n        officialExtensions:\n            - siderolabs/qemu-guest-agent\n    bootloader: sd-boot\n    secureboot:\n        enrollKeys: force\n        includeWellKnownCertificates: true\n    diskImage:\n        sectorSize: 4096\n"
+    },
+    "kernel-args.yaml": {
+      "id": "ae852868cff36fdbc5a1beff600914fbb5623b22ffb155f65f0699efee6c7328",
+      "schematic": "customization:\n    extraKernelArgs:\n        - console=ttyS0,115200\n        - net.ifnames=0\n        - console=tty0\n"
+    },
+    "meta.yaml": {
+      "id": "bd68b70ede5d37d5b1f08bb4afd9939bd77ddb10ca2dcdee66525d2f5c7e117c",
+      "schematic": "customization:\n    meta:\n        - key: 10\n          value: '{\"externalIPs\": [\"192.0.2.10\"]}'\n        - key: 12\n          value: 'hello: world'\n"
+    },
+    "overlay-nested-options.yaml": {
+      "id": "aae7c1c9561f13e9073862c81035f5107ad0c55ffd61bfe3a1f135bc323ae279",
+      "schematic": "overlay:\n    image: siderolabs/sbc-raspberrypi\n    name: rpi_generic\n    options:\n        alpha:\n            list:\n                - a\n                - b\n            nested: true\n        zeta: 1\ncustomization: {}\n"
+    },
+    "overlay.yaml": {
+      "id": "f00b736e4a4eceea3b473a20916e2c80e3c1e83511aae56a66e798911bc99b19",
+      "schematic": "overlay:\n    image: siderolabs/sbc-raspberrypi\n    name: rpi_generic\n    options:\n        configTxtAppend: dtoverlay=disable-bt\ncustomization:\n    systemExtensions:\n        officialExtensions:\n            - siderolabs/iscsi-tools\n"
+    },
+    "unicode-and-quotes.yaml": {
+      "id": "fc2851ed948d6bc9ec81ecda99567f575edcb330f228f927ad8d6dbb8f7a5980",
+      "schematic": "customization:\n    extraKernelArgs:\n        - talos.config=https://example.com/config?node=ü&x='y'\n        - '-'\n        - 'yes'\n        - \"0x10\"\n"
+    },
+    "yaml11-booleans.yaml": {
+      "id": "baa8593644bd67b2a8cfb3123a1e708a3634ab5bc3ab237443b18defaf09245b",
+      "schematic": "overlay:\n    image: siderolabs/sbc-raspberrypi\n    name: rpi_generic\n    options:\n        flag: 'OFF'\n        'on': 'Yes'\ncustomization:\n    extraKernelArgs:\n        - 'y'\n        - 'no'\n        - \"True\"\n    meta:\n        - key: 10\n          value: 'on'\n"
+    }
+  }
+}

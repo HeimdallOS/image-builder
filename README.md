@@ -4,6 +4,17 @@ image-builder builds HeimdallOS boot images from image recipes. A recipe is a sm
 
 There are two ways to build from a recipe. The imager builds one image locally with `docker run` and needs no service. The image-builder service, in this repository, stores recipes and builds any image on request: ISO, disk images, cloud images, network boot files, and installer images that `talosctl upgrade` pulls straight from the service. The design is in [docs/design/0001-image-recipes.md](docs/design/0001-image-recipes.md), and the user guide is on the website at [Build custom images](https://heimdallos.github.io/docs/how-to/custom-images/).
 
+## Installing the command
+
+The `image-builder` command prints recipe IDs and migrates Image Factory schematics without a running service. On macOS and Linux, install it with Homebrew:
+
+```console
+$ brew install heimdallos/tap/image-builder
+$ image-builder --version
+```
+
+Every v* release also carries archives for Linux and macOS, amd64 and arm64, with their checksums in `checksums.txt`.
+
 ## Recipes
 
 ```yaml

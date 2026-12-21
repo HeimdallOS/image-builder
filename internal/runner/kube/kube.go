@@ -26,7 +26,12 @@ import (
 )
 
 const (
-	pollInterval   = 3 * time.Second
+	pollInterval = 3 * time.Second
+	// podCreateGrace is how long a Job may go without a pod before its
+	// FailedCreate events count as a failure. The job controller retries
+	// for a while, but a quota or an admission policy rarely clears on
+	// its own, and a request should not wait for the whole build timeout.
+	podCreateGrace = 2 * time.Minute
 	cleanupTimeout = 30 * time.Second
 	// finishedJobTTL keeps a finished Job long enough to read its logs.
 	finishedJobTTL = 10 * time.Minute
@@ -123,7 +128,35 @@ func (r *Runner) checkFailed(ctx context.Context, jobName string) error {
 		}
 	}
 
-	return nil
+	return r.checkPodCreated(ctx, job)
+}
+
+// checkPodCreated returns an error when the Job has had no pod for
+// podCreateGrace and Kubernetes refused to create one, for example because
+// the namespace quota is exhausted.
+func (r *Runner) checkPodCreated(ctx context.Context, job *batchv1.Job) error {
+	if job.Status.Active > 0 || job.Status.Succeeded > 0 || job.Status.Failed > 0 {
+		return nil
+	}
+
+	if time.Since(job.CreationTimestamp.Time) < podCreateGrace {
+		return nil
+	}
+
+	events, err := r.cfg.Client.CoreV1().Events(r.cfg.Namespace).List(ctx, metav1.ListOptions{
+		FieldSelector: "involvedObject.kind=Job,involvedObject.name=" + job.Name + ",reason=FailedCreate",
+	})
+	if err != nil {
+		return fmt.Errorf("reading the events of Job %s: %w", job.Name, err)
+	}
+
+	if len(events.Items) == 0 {
+		return nil
+	}
+
+	r.delete(job.Name)
+
+	return fmt.Errorf("build Job %s could not create its pod: %s", job.Name, events.Items[len(events.Items)-1].Message)
 }
 
 // imagerLog returns the last lines of the imager log of the Job, or a

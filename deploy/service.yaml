@@ -47,6 +47,9 @@ spec:
             - --work-dir=/var/lib/image-builder/work
             - --signing=none
             - --max-concurrent-builds=1
+            # Less than one CPU still builds an ISO in about a minute and fits
+            # small tenant quotas.
+            - --job-cpu=900m
           env:
             - name: POD_NAMESPACE
               valueFrom:

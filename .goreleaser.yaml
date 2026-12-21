@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+#
+# Builds the image-builder command for Linux and macOS and attaches the
+# archives to the GitHub release of a v* tag. HeimdallOS/homebrew-tap reads
+# these archives and checksums.txt to update its formula.
+version: 2
+project_name: image-builder
+git:
+  # recipe/v* tags version the recipe module, not the command.
+  ignore_tags:
+    - "recipe/*"
+builds:
+  - id: image-builder
+    main: ./cmd/image-builder
+    binary: image-builder
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+checksum:
+  name_template: checksums.txt
+changelog:
+  use: github-native

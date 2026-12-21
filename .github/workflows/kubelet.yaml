@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright The HeimdallOS Authors.
+# Builds signed upstream Kubernetes binaries with the external kubelet recipe.
+# The HeimdallOS/heimdall caller retains package ownership and publication rights.
+name: kubelet
+"on":
+  workflow_call:
+    inputs:
+      source_ref:
+        description: Immutable image-builder commit containing this recipe
+        type: string
+        required: true
+      heimdall_ref:
+        description: Immutable heimdall commit providing supported Kubernetes versions
+        type: string
+        required: true
+      versions:
+        description: JSON version list; empty selects missing supported versions
+        type: string
+        default: ""
+      publish:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Image-builder commit to validate
+        required: true
+      heimdall_ref:
+        description: Heimdall commit supplying the version policy
+        required: true
+      versions:
+        description: JSON version list; empty selects the default for validation
+        default: ""
+  pull_request:
+    paths: [kubelet/**, .github/workflows/kubelet.yaml]
+permissions:
+  contents: read
+concurrency:
+  group: kubelet-recipe-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/heimdallos/kubelet
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.select.outputs.versions }}
+    steps:
+      - name: require immutable publication inputs
+        if: inputs.publish
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+          HEIMDALL_REF: ${{ inputs.heimdall_ref }}
+        run: |
+          [[ "${SOURCE_REF}" =~ ^[0-9a-f]{40}$ ]] || { echo 'source_ref must be a full commit ID for publication' >&2; exit 1; }
+          [[ "${HEIMDALL_REF}" =~ ^[0-9a-f]{40}$ ]] || { echo 'heimdall_ref must be a full commit ID for publication' >&2; exit 1; }
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          repository: HeimdallOS/image-builder
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
+      - name: read the distribution version policy
+        uses: actions/checkout@v4
+        with:
+          repository: HeimdallOS/heimdall
+          ref: ${{ inputs.heimdall_ref || 'main' }}
+          path: heimdall-source
+          sparse-checkout: pkg/machinery/constants/constants.go
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: test the version selector
+        run: python3 -m unittest discover -v kubelet
+      - name: select the versions to build
+        id: select
+        env:
+          PUBLISH: ${{ inputs.publish && github.event_name != 'pull_request' }}
+          REQUESTED: ${{ inputs.versions }}
+        run: |
+          if [[ -n "${REQUESTED}" ]]; then
+            versions="${REQUESTED}"
+          elif [[ "${PUBLISH}" != "true" ]]; then
+            versions="$(python3 kubelet/kubelet_versions.py --constants heimdall-source/pkg/machinery/constants/constants.go --all --limit 1)"
+          else
+            # A GitHub-hosted runner builds one version in about ten minutes;
+            # process versions sequentially to keep publication bounded.
+            versions="$(python3 kubelet/kubelet_versions.py --constants heimdall-source/pkg/machinery/constants/constants.go --limit 20)"
+          fi
+          echo "versions=${versions}" >> "${GITHUB_OUTPUT}"
+          echo "Versions to build: ${versions}" >> "${GITHUB_STEP_SUMMARY}"
+  build:
+    needs: select
+    if: needs.select.outputs.versions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      # cosign keyless signing proves the image came from this workflow.
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        version: ${{ fromJSON(needs.select.outputs.versions) }}
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          repository: HeimdallOS/image-builder
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
+      - name: install crane and cosign
+        run: |
+          hack/install-ci-tools.sh "${RUNNER_TEMP}/bin"
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
+      - name: set up QEMU for the arm64 build
+        uses: docker/setup-qemu-action@v3
+      - name: set up the builder
+        uses: docker/setup-buildx-action@v3
+      - name: log in to ghcr.io
+        if: inputs.publish && github.event_name != 'pull_request'
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/registry-auth
+          GH_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "${GITHUB_TOKEN}" | docker login ghcr.io --username "${GH_ACTOR}" --password-stdin
+      - name: build and push
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/registry-auth
+          VERSION: ${{ matrix.version }}
+          PUSH: ${{ inputs.publish && github.event_name != 'pull_request' }}
+        run: |
+          : > "${RUNNER_TEMP}/images.txt"
+          for variant in slim fat; do
+            tag="${VERSION}"
+            [[ "${variant}" == "fat" ]] && tag="${VERSION}-fat"
+            output="type=image,name=${IMAGE}:${tag},push=${PUSH}"
+            [[ "${PUSH}" == "true" ]] || output="type=cacheonly"
+            hack/retry.sh docker buildx build \
+              --platform linux/amd64,linux/arm64 \
+              --build-arg "KUBELET_VER=${VERSION}" \
+              --target "${variant}" \
+              --provenance=false \
+              --output "${output}" \
+              kubelet
+            if [[ "${PUSH}" == "true" ]]; then
+              echo "${IMAGE}:${tag}@$(crane digest "${IMAGE}:${tag}")" >> "${RUNNER_TEMP}/images.txt"
+            fi
+          done
+          # talosctl upgrade-k8s keeps a -slim suffix it finds in a configuration,
+          # so the slim image answers to that tag too.
+          if [[ "${PUSH}" == "true" ]]; then
+            crane tag "${IMAGE}:${VERSION}" "${VERSION}-slim"
+          fi
+          cat "${RUNNER_TEMP}/images.txt"
+      - name: sign the images
+        if: inputs.publish && github.event_name != 'pull_request'
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/registry-auth
+          COSIGN_YES: "true"
+        run: |
+          while read -r image; do
+            hack/retry.sh cosign sign "${image}" < /dev/null
+          done < "${RUNNER_TEMP}/images.txt"
+      - name: check that the image runs
+        if: inputs.publish && github.event_name != 'pull_request'
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          for tag in "${VERSION}" "${VERSION}-fat"; do
+            docker run --rm --platform linux/amd64 "${IMAGE}:${tag}" --version | tee "${RUNNER_TEMP}/out.txt"
+            grep -qx "Kubernetes ${VERSION}" "${RUNNER_TEMP}/out.txt"
+          done

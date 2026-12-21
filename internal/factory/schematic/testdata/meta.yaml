@@ -1,0 +1,6 @@
+customization:
+  meta:
+    - key: 0xa
+      value: '{"externalIPs": ["192.0.2.10"]}'
+    - key: 12
+      value: "hello: world"

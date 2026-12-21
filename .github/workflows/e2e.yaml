@@ -3,8 +3,10 @@
 #
 # Builds an ISO and an installer for a recipe with one extension through
 # the service, with the real imager of a published HeimdallOS version, and
-# boots the ISO in QEMU. Runs on the self-hosted runners, which have Docker
-# and KVM. hack/e2e.sh describes the checks.
+# boots the ISO in QEMU. Then moves a Talos Linux node to HeimdallOS through
+# the Image Factory layer. Runs on the self-hosted runners, which have
+# Docker and KVM. hack/e2e.sh and hack/e2e-factory-upgrade.sh describe the
+# checks.
 name: e2e
 "on":
   push:
@@ -26,7 +28,7 @@ env:
 jobs:
   e2e:
     runs-on: [self-hosted, heimdall, kvm]
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
       # Keyless signing with the OIDC identity of this workflow.
@@ -47,7 +49,9 @@ jobs:
         run: |
           missing=()
           command -v qemu-system-x86_64 >/dev/null || missing+=(qemu-system-x86)
+          command -v qemu-img >/dev/null || missing+=(qemu-utils)
           command -v jq >/dev/null || missing+=(jq)
+          command -v asciinema >/dev/null || missing+=(asciinema)
           if (( ${#missing[@]} )); then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends "${missing[@]}"
@@ -65,6 +69,18 @@ jobs:
           # without signing.
           SIGNING: ${{ github.event.pull_request.head.repo.fork && 'none' || 'keyless' }}
         run: hack/e2e.sh "${RUNNER_TEMP}/e2e"
+      - name: upgrade a Talos Linux node by schematic ID
+        env:
+          SIGNING: ${{ github.event.pull_request.head.repo.fork && 'none' || 'keyless' }}
+        # The recording is the terminal session on the documentation page
+        # "Use image-builder with Image Factory schematics". asciinema
+        # does not pass on the exit status, so the script writes it.
+        run: |
+          mkdir -p "${RUNNER_TEMP}/e2e/recordings"
+          asciinema rec --overwrite --cols 120 --rows 36 \
+            --command "hack/e2e-factory-upgrade.sh ${RUNNER_TEMP}/e2e; echo \$? > ${RUNNER_TEMP}/e2e/factory-upgrade.status" \
+            "${RUNNER_TEMP}/e2e/recordings/factory-upgrade.cast"
+          exit "$(cat "${RUNNER_TEMP}/e2e/factory-upgrade.status")"
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -72,6 +88,9 @@ jobs:
           name: e2e-logs
           path: |
             ${{ runner.temp }}/e2e/*.log
+            ${{ runner.temp }}/e2e/factory-upgrade/*.log
+            ${{ runner.temp }}/e2e/factory-upgrade/*.txt
+            ${{ runner.temp }}/e2e/recordings/
           if-no-files-found: ignore
       - name: clean up
         if: always()

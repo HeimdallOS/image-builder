@@ -30,7 +30,7 @@ func main() {
 		SilenceErrors: true,
 	}
 
-	root.AddCommand(serveCommand(), uploadCommand(), recipeCommand())
+	root.AddCommand(serveCommand(), uploadCommand(), recipeCommand(), factoryCommand())
 
 	err := root.ExecuteContext(ctx)
 	stop()

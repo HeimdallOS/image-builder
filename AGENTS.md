@@ -98,7 +98,8 @@ Go code follows the code style in `heimdall` (https://github.com/HeimdallOS/heim
 
 ## This repository, specifically
 
-- This code is written in a clean room. Never open, read or search `siderolabs/image-factory` or Sidero's documentation of the Image Factory and schematics. Work from `docs/design/0001-image-recipes.md` and from the imager in HeimdallOS/heimdall.
+- The recipe core (everything outside `internal/factory`) is written in a clean room. Never open, read or search `siderolabs/image-factory` or Sidero's documentation of the Image Factory and schematics for it. Work from `docs/design/0001-image-recipes.md` and from the imager in HeimdallOS/heimdall.
+- The Image Factory compatibility layer in `internal/factory` is the one exception: for it the maintainers allowed reading `docs/api.md` and `pkg/schematic/schematic.go` of `siderolabs/image-factory` (MPL-2.0), as `docs/design/0002-image-factory-compat.md` records. `internal/factory/schematic/schematic.go` follows that data model and keeps its MPL-2.0 notice; do not move code from it into Apache-2.0 files, and do not import `internal/factory` from `recipe/` or `internal/service`.
 - `recipe/` is a separate Go module that the imager in HeimdallOS/heimdall imports. Keep its dependencies to a YAML parser and `golang.org/x/mod`, and never change the canonical form of an existing field: that changes recipe IDs that users already have.
 - The catalog entries of a released HeimdallOS version never change. To move an extension to a new version, set `until` on the old entry and add a new one.
 - Run tests in a pod or in CI, not on a laptop.

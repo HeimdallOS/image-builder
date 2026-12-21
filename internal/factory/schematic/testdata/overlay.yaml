@@ -1,0 +1,9 @@
+overlay:
+  image: siderolabs/sbc-raspberrypi
+  name: rpi_generic
+  options:
+    configTxtAppend: dtoverlay=disable-bt
+customization:
+  systemExtensions:
+    officialExtensions:
+      - siderolabs/iscsi-tools

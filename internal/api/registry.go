@@ -26,17 +26,19 @@ var signatureTagPattern = regexp.MustCompile(`^sha256-[0-9a-f]{64}(\.(sig|att|sb
 var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // registerRegistry adds the read-only OCI distribution endpoint. The
-// repository installer/<recipe-id> holds one tag per HeimdallOS version;
-// the first request for a tag builds the installer.
+// repository installer/<id> holds one tag per HeimdallOS version; the first
+// request for a tag builds the installer. <id> is a recipe ID, or a
+// schematic ID when the Image Factory layer is on, which also serves the
+// same installer as metal-installer/<schematic-id>.
 func (s *Server) registerRegistry(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v2/{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Docker-Distribution-API-Version", "registry/2.0")
 		writeJSON(w, http.StatusOK, map[string]string{})
 	})
-	mux.HandleFunc("GET /v2/installer/{id}/manifests/{ref}", s.getManifest)
-	mux.HandleFunc("HEAD /v2/installer/{id}/manifests/{ref}", s.getManifest)
-	mux.HandleFunc("GET /v2/installer/{id}/blobs/{digest}", s.getBlob)
-	mux.HandleFunc("HEAD /v2/installer/{id}/blobs/{digest}", s.getBlob)
+	mux.HandleFunc("GET /v2/{repo}/{id}/manifests/{ref}", s.getManifest)
+	mux.HandleFunc("HEAD /v2/{repo}/{id}/manifests/{ref}", s.getManifest)
+	mux.HandleFunc("GET /v2/{repo}/{id}/blobs/{digest}", s.getBlob)
+	mux.HandleFunc("HEAD /v2/{repo}/{id}/blobs/{digest}", s.getBlob)
 	mux.HandleFunc("/v2/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			registryError(w, http.StatusMethodNotAllowed, "UNSUPPORTED", "this registry is read-only")
@@ -48,7 +50,35 @@ func (s *Server) registerRegistry(mux *http.ServeMux) {
 	})
 }
 
+// checkRepository answers NAME_UNKNOWN for a repository that is not
+// served and reports whether the request may go on.
+func (s *Server) checkRepository(w http.ResponseWriter, r *http.Request) bool {
+	repo := r.PathValue("repo")
+
+	if repo == "installer" {
+		return true
+	}
+
+	if s.schematics == nil {
+		registryError(w, http.StatusNotFound, "NAME_UNKNOWN", "only installer/<recipe-id> repositories exist here")
+
+		return false
+	}
+
+	if err := installerRepository(repo); err != nil {
+		registryError(w, http.StatusNotFound, "NAME_UNKNOWN", err.Error())
+
+		return false
+	}
+
+	return true
+}
+
 func (s *Server) getManifest(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRepository(w, r) {
+		return
+	}
+
 	ref, err := s.manifestRef(r)
 	if err != nil {
 		s.registryFail(w, err, "MANIFEST_UNKNOWN")
@@ -85,13 +115,39 @@ func (s *Server) manifestRef(r *http.Request) (string, error) {
 		ctx, cancel := context.WithTimeout(r.Context(), s.requestWait)
 		defer cancel()
 
-		return s.builder.Installer(ctx, r.PathValue("id"), ref)
+		recipeID, err := s.installerRecipe(ctx, r.PathValue("id"))
+		if err != nil {
+			return "", err
+		}
+
+		return s.builder.Installer(ctx, recipeID, ref)
+	case ref == "latest":
+		return "", fmt.Errorf("%w: the tag latest is not served; name a HeimdallOS version such as v1.15.0", service.ErrNotFound)
 	default:
 		return "", fmt.Errorf("%w: tag %q is not a HeimdallOS version such as v1.15.0", service.ErrNotFound, ref)
 	}
 }
 
+// installerRecipe returns the recipe ID of an installer repository: the
+// recipe of a stored schematic, or the ID itself.
+func (s *Server) installerRecipe(ctx context.Context, id string) (string, error) {
+	e, err := s.storedSchematic(ctx, id)
+	if err != nil {
+		return "", err
+	}
+
+	if e != nil {
+		return e.RecipeID, nil
+	}
+
+	return id, nil
+}
+
 func (s *Server) getBlob(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRepository(w, r) {
+		return
+	}
+
 	digest := r.PathValue("digest")
 	if !digestPattern.MatchString(digest) {
 		registryError(w, http.StatusBadRequest, "DIGEST_INVALID", "the digest must be sha256:<64 hex digits>")
